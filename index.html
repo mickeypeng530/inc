@@ -2339,7 +2339,7 @@ body:not(.mini-mode) #view-mini { display: none; }
 // ===== 版號 =====
 // 無 build step → 手動維護。每次要 push 上線前 +1(同日多次部署就往後加字母)。
 // 用途:Ctrl+F5 後看 header 版號有沒有變,確認瀏覽器真的拿到新版而不是吃快取。
-const APP_VERSION = '2026.11.21';
+const APP_VERSION = '2026.12.02';
 // 立刻寫入(不等 enterApp)—— 登入前/登入失敗時也看得到版號,方便排查快取問題
 document.getElementById('app-version').textContent = 'v' + APP_VERSION;
 
@@ -10159,12 +10159,14 @@ function showPainTamePasteModal() {
   ta.focus();
 }
 
-// 本月三位醫師的門診/打針/TAME → 純文字(Tab 分隔),貼 LINE 或 Excel 都對得齊
+// 某個月三位醫師的門診/打針/TAME → 純文字(Tab 分隔),貼 LINE 或 Excel 都對得齊
+// 2026-12-02:醫師列之前多一列「總計」(三人相加,沒填的當 0)—— 只在複製文字,年度表仍沒有合計列
 const PAIN_DOC_ZH = { Peng: '彭', Yen: '嚴', Wu: '吳' };
 function painMonthCopyText(month) {
-  const lines = [`${Number(month.slice(5, 7))}月`, ['', ...PAIN_METRICS.map(([, lab]) => lab)].join('\t')];
-  for (const doc of PAIN_DOCTORS)
-    lines.push([PAIN_DOC_ZH[doc] || doc, ...PAIN_METRICS.map(([k]) => { const v = painCell(month, doc, k); return v == null ? '' : String(v); })].join('\t'));
+  const cells = PAIN_DOCTORS.map(doc => PAIN_METRICS.map(([k]) => painCell(month, doc, k)));
+  const lines = [`${Number(month.slice(5, 7))}月`, ['', ...PAIN_METRICS.map(([, lab]) => lab)].join('\t'),
+    ['總計', ...PAIN_METRICS.map((_, j) => String(cells.reduce((s, r) => s + (r[j] || 0), 0)))].join('\t')];
+  PAIN_DOCTORS.forEach((doc, i) => lines.push([PAIN_DOC_ZH[doc] || doc, ...cells[i].map(v => v == null ? '' : String(v))].join('\t')));
   return lines.join('\n');
 }
 function copyPainMonth(month) {
@@ -10372,7 +10374,8 @@ function renderPainInner() {
   }
   root.appendChild(el('div', { class: 'panel' },
     el('div', { class: 'pain-head' }, el('h2', null, `${year} 年 · 疼痛業務統計`), el('span', { style: 'flex:1' }),
-      btn(`📋 複製 ${mNum} 月`, '複製這個月三位醫師的門診 / 打針 / TAME(可直接貼 LINE / Excel)', () => copyPainMonth(month))),
+      btn(`📋 複製 ${mNum} 月`, '複製這個月三位醫師的門診 / 打針 / TAME 與總計(可直接貼 LINE / Excel)', () => copyPainMonth(month)),
+      btn(`📋 複製上月 (${Number(prevMonth.slice(5, 7))} 月)`, '複製上個月(目前選的月份的前一個月)的同一份統計', () => copyPainMonth(prevMonth))),
     el('div', { class: 'pain-hint' },
       `門診 = 月曆加總(只算固定門診日,不含臨時約診)。TAME:${PAIN_ME} 照 procedure,其他醫師 = TAME 個案表的列數。${PAIN_ME} 打針 = CT NB + NB arthro + RF/pRF(單純 Arthro 不算)自動;只有其他醫師的打針要手填。`),
     el('div', { style: 'overflow-x:auto' }, tbl),

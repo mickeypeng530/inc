@@ -233,7 +233,7 @@ console.log('\n[10] ⭐ procedure 沒填病歷號:可補填,貼上配對也會�
   check('procedure 有病歷號 → 不被 Excel 的蓋掉', rb.mrn === '600042' && rb.mrnFromProc, rb);
 }
 
-console.log('\n[11] ⭐ 複製本月:幾月 / 門診 打針 TAME / 彭 嚴 吳');
+console.log('\n[11] ⭐ 複製本月:幾月 / 門診 打針 TAME / 總計 / 彭 嚴 吳');
 {
   const a = build({ '2026-11-11': { counts: { opd: 12 }, procedures: [P('ct_nb', 'CT NB', '600051'), P('stame', 'sTAME', '600052')] } },
     { monthly: { '2026-11': { Yen: { inj: 5 } } }, opd: { '2026-11-06': { n: 9 } },
@@ -241,10 +241,14 @@ console.log('\n[11] ⭐ 複製本月:幾月 / 門診 打針 TAME / 彭 嚴 吳')
   const t = a.painMonthCopyText('2026-11').split('\n').map(l => l.split('\t'));
   check('第 1 列 = 11月', t[0].join() === '11月', t[0]);
   check('第 2 列 = 空 / 門診 / 打針 / TAME(不含「固定門診日」小註,那只給自己看)', t[1].join('|') === '|門診|打針|TAME', t[1]);
-  check('彭:門診 12、打針 1、TAME 1', t[2].join('|') === '彭|12|1|1', t[2]);
-  check('嚴:門診 9(月曆)、打針 5(手填)、TAME 1(個案表)', t[3].join('|') === '嚴|9|5|1', t[3]);
-  check('吳:打針沒填 → 空白(不是 0)', t[4][0] === '吳' && t[4][2] === '', t[4]);
-  check('沒有合計列', t.length === 5);
+  check('第 3 列 = 總計(三人相加,沒填的當 0):門診 21、打針 6、TAME 2', t[2].join('|') === '總計|21|6|2', t[2]);
+  check('彭:門診 12、打針 1、TAME 1', t[3].join('|') === '彭|12|1|1', t[3]);
+  check('嚴:門診 9(月曆)、打針 5(手填)、TAME 1(個案表)', t[4].join('|') === '嚴|9|5|1', t[4]);
+  check('吳:打針沒填 → 空白(不是 0)', t[5][0] === '吳' && t[5][2] === '', t[5]);
+  check('總計只有一列,放在醫師之前', t.length === 6 && t.filter(r => r[0] === '總計').length === 1);
+  // 複製上月 = 同一支函式換月份(按鈕傳 prevMonth);沒資料的月份總計是 0 不是空白
+  const p = a.painMonthCopyText('2026-10').split('\n').map(l => l.split('\t'));
+  check('上月(10 月,沒資料):第 1 列 10月、總計 0 / 0 / 0', p[0].join() === '10月' && p[2].join('|') === '總計|0|0|0', p);
 }
 
 console.log('\n[12] ⭐ 門診日記錄狀態小圓點:未記錄 → 部分 → 已記錄 → 未記錄');
