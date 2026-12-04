@@ -42,6 +42,9 @@ const api = new Function('PRICES', `
   ${grabConstBlock('XH_SCHEMA')}
   ${XH_ROW_REQ_LINE}
   ${grabConstBlock('XH_PRICE_DEFAULT')}
+  ${src.split(/\r?\n/).find(l => l.startsWith('const XH_BASE_N'))}
+  ${src.split(/\r?\n/).find(l => l.startsWith('const XH_WB_AS_BASE_FROM'))}
+  ${grabFn('xhWbAsBase')} ${grabFn('xhBaseFill')}
   ${grabFn('normalizeTime')} ${grabFn('spanMinutes')}
   ${grabFn('xhPrices')} ${grabFn('xhCount')} ${grabFn('xhTotalCount')} ${grabFn('calcXhRevenue')}
   ${grabFn('parseXhRow')} ${grabFn('applyXhRow')}
@@ -51,7 +54,7 @@ const api = new Function('PRICES', `
   ${grabFn('getCount')} ${grabFn('specialOthersTotalRev')} ${grabFn('getSpecialOthers')}
   ${grabFn('calcBaseRevenue')}
   return { calcXhRevenue, xhTotalCount, calcBaseRevenue, parseXhRow, applyXhRow, dayDuration,
-           xhResolveKey, xhEventTime, xhMetaKey, parseXhEvents, parseXhPaste, xhReadMinutes, xhOnSiteMinutes,
+           xhBaseFill, xhResolveKey, xhEventTime, xhMetaKey, parseXhEvents, parseXhPaste, xhReadMinutes, xhOnSiteMinutes,
            DAYS, getDay, savedCount: () => saved, touchedList: () => touched };
 `)(PRICES);
 
@@ -356,6 +359,19 @@ console.log('[13] 全身 MRI(mriWb,2026-11-06 VoiceReport 新增)—— 使用�
   const base = { counts: { ct: { opd: 3 } } };
   check('⭐ 主帳隔離:加了全身 MRI,calcBaseRevenue 不動',
         api.calcBaseRevenue(base, S) === api.calcBaseRevenue({ ...base, xh: { mriWb: 3 } }, S));
+}
+
+console.log('[14] 全身 MRI 1 份抵 5 份基本(2026-12-01 起,只影響打勾補幾份;計價不折算)');
+{
+  const F = api.xhBaseFill;
+  check('12 月:沒有全身 → 打勾補 10', F({ xh: {} }, '2026-12-04') === 10);
+  check('⭐ 12 月:全身 1 → 打勾只補 5', F({ xh: { mriWb: 1 } }, '2026-12-04') === 5);
+  check('12 月:全身 2 → 打勾補 0', F({ xh: { mriWb: 2 } }, '2026-12-04') === 0);
+  check('12 月:全身 3 → 不會補成負數', F({ xh: { mriWb: 3 } }, '2026-12-04') === 0);
+  check('⭐ 生效日當天 12/01 就折算', F({ xh: { mriWb: 1 } }, '2026-12-01') === 5);
+  check('⭐ 11 月不回溯:全身 1 → 打勾仍補 10', F({ xh: { mriWb: 1 } }, '2026-11-30') === 10);
+  check('⭐ 計價不折算:基本 5 + 全身 1 = $10,000(不會重複算)', R({ mriBase: 5, mriWb: 1 }) === 10000,
+        String(R({ mriBase: 5, mriWb: 1 })));
 }
 
 console.log(`===== ${pass} passed, ${fail} failed =====`);
