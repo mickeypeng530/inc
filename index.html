@@ -2339,7 +2339,7 @@ body:not(.mini-mode) #view-mini { display: none; }
 // ===== 版號 =====
 // 無 build step → 手動維護。每次要 push 上線前 +1(同日多次部署就往後加字母)。
 // 用途:Ctrl+F5 後看 header 版號有沒有變,確認瀏覽器真的拿到新版而不是吃快取。
-const APP_VERSION = '2026.12.05';
+const APP_VERSION = '2026.12.05b';
 // 立刻寫入(不等 enterApp)—— 登入前/登入失敗時也看得到版號,方便排查快取問題
 document.getElementById('app-version').textContent = 'v' + APP_VERSION;
 
@@ -2470,6 +2470,9 @@ const SEED = {
     { id: 'ptc',     name: 'PTC',                amount: 1260, includeInStats: true },
     { id: 'ptcd',    name: 'PTCD',               amount: 3840, includeInStats: true },
     { id: 'ptcdr',   name: 'PTCDR',              amount: 480,  includeInStats: true },
+    // DR(換管)與新放是不同類別(2026-12-05 使用者確認):DR preset 用自己的 atomic,本月分項才會歸 DR 而不是 PTCD / PCN
+    { id: 'dr_ptcd', name: 'DR(PTCD)',           amount: 3840, includeInStats: true },
+    { id: 'dr_pcn',  name: 'DR(PCN)',            amount: 3315, includeInStats: true },
     { id: 'ptgbd',   name: 'PTGBD',              amount: 1728, includeInStats: true },
     { id: 'guide',   name: 'Guide',              amount: 1520, includeInStats: true },
     { id: 'av',      name: 'AV',                 amount: 2100, includeInStats: true },
@@ -2518,8 +2521,10 @@ const SEED = {
     { id: 'stame',          name: 'sTAME',          items: [{atomicId:'stame', amount:1950}] },
     { id: 'pcn_ap',         name: 'PCN+A-P',        items: [{atomicId:'pcn', amount:3000},{atomicId:'ap', amount:315}] },
     { id: 'ptgbd_ptc',      name: 'PTGBD+PTC',      items: [{atomicId:'ptgbd', amount:1728},{atomicId:'ptc', amount:1260}] },
-    { id: 'dr_ptcd',        name: 'DR(PTCD)',       items: [{atomicId:'ptcd', amount:3840}] },
-    { id: 'dr_pcn',         name: 'DR(PCN)',        items: [{atomicId:'pcn', amount:3000},{atomicId:'ap', amount:315}] },
+    { id: 'ptcd',           name: 'PTCD',           items: [{atomicId:'ptcd', amount:3840}] },
+    { id: 'ptcdr',          name: 'PTCDR',          items: [{atomicId:'ptcdr', amount:480}] },
+    { id: 'dr_ptcd',        name: 'DR(PTCD)',       items: [{atomicId:'dr_ptcd', amount:3840}] },
+    { id: 'dr_pcn',         name: 'DR(PCN)',        items: [{atomicId:'dr_pcn', amount:3315}] },
     { id: 'picc_av',        name: 'PICC+AV',        items: [{atomicId:'picc', amount:1034},{atomicId:'av', amount:2100}] },
     { id: 'lung',           name: 'Lung',           items: [{atomicId:'lung', amount:1520}] },
     { id: 'bone',           name: 'Bone',           items: [{atomicId:'bone', amount:1520}] },
