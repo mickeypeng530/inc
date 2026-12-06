@@ -2339,7 +2339,7 @@ body:not(.mini-mode) #view-mini { display: none; }
 // ===== 版號 =====
 // 無 build step → 手動維護。每次要 push 上線前 +1(同日多次部署就往後加字母)。
 // 用途:Ctrl+F5 後看 header 版號有沒有變,確認瀏覽器真的拿到新版而不是吃快取。
-const APP_VERSION = '2026.12.05b';
+const APP_VERSION = '2026.12.06';
 // 立刻寫入(不等 enterApp)—— 登入前/登入失敗時也看得到版號,方便排查快取問題
 document.getElementById('app-version').textContent = 'v' + APP_VERSION;
 
@@ -3576,8 +3576,10 @@ const XH_BASE_N = 10;
 // 生效日 2026-12-01:11 月三天(11/06、11/20、11/27 各基本 10 + 全身 1)使用者決定不回溯。
 const XH_WB_AS_BASE_FROM = '2026-12-01';
 function xhWbAsBase(date) { return date >= XH_WB_AS_BASE_FROM ? 5 : 0; }
-// 打勾時基本要補到幾份:10 − 全身×5(不小於 0)
-function xhBaseFill(day, date) { return Math.max(0, XH_BASE_N - xhWbAsBase(date) * xhCount(day, 'mriWb')); }
+// 抵進基本的全身份數:基本只有 10 個名額 → 最多 2 份,其餘「另計」(全身 3 份 = 2+1;使用者 2026-12-06)
+function xhWbIn(day, date) { const per = xhWbAsBase(date); return per ? Math.min(xhCount(day, 'mriWb'), Math.floor(XH_BASE_N / per)) : 0; }
+// 打勾時基本要補到幾份 = 基本上限:10 − 抵進去的全身×5
+function xhBaseFill(day, date) { return XH_BASE_N - xhWbAsBase(date) * xhWbIn(day, date); }
 const XH_PRICE_DEFAULT = { mriBase: 1000, mriC: 1000, mriNc: 800, ca: 200, ctC: 700, ctNc: 450, mriWb: 5000 };
 function xhPrices(settings) { return { ...XH_PRICE_DEFAULT, ...((settings && settings.xhPrices) || {}) }; }
 function xhCount(day, key) { return Number(day && day.xh && day.xh[key]) || 0; }
@@ -4153,14 +4155,16 @@ function renderXhPanel() {
     // 萬一某天不是 10(從月表或別處改過),label 直接把實際份數顯示出來,不會被打勾騙過去。
     if (it.base) {
       const v = xhCount(day, it.key), fill = xhBaseFill(day, state.currentDate);
-      const wbAs = xhWbAsBase(state.currentDate) * xhCount(day, 'mriWb');
+      const wbIn = xhWbIn(day, state.currentDate), wbExtra = xhCount(day, 'mriWb') - wbIn;
+      const wbAs = xhWbAsBase(state.currentDate) * wbIn;
       c.appendChild(el('div', { class: 'count-row' },
         el('label', { class: 'count-sublabel xh-base' },
           el('input', { type: 'checkbox', checked: v > 0 ? 'checked' : undefined,
             onchange: (e) => { setXhCount(it.key, e.target.checked ? xhBaseFill(peekDay(state.currentDate), state.currentDate) : 0); renderXhPanel(); } }),
           ` ${it.label} ${v || fill} 份`
             // 全身抵基本(12/01 起):把折算後的 n/10 寫出來,先勾基本再加全身時會看到超過 10
-            + (wbAs ? `(+全身抵 ${wbAs} = ${(v || 0) + wbAs}/${XH_BASE_N})` : ''),
+            + (wbAs ? `(+全身 ${wbIn}${wbExtra ? `+${wbExtra} 另計` : ''} 抵 ${wbAs} = ${(v || 0) + wbAs}/${XH_BASE_N}`
+                      + ((v || 0) + wbAs > XH_BASE_N ? ` ⚠超${(v || 0) + wbAs - XH_BASE_N}` : '') + ')' : ''),
           el('span', { class: 'count-unitprice' }, `(${fmtMoney(p[it.priceKey])})`)),
         el('span', { class: 'count-money xh-money', 'data-xh-key': it.key }, ''),
         el('div', { class: 'count-controls' })

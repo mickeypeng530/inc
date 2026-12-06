@@ -44,7 +44,7 @@ const api = new Function('PRICES', `
   ${grabConstBlock('XH_PRICE_DEFAULT')}
   ${src.split(/\r?\n/).find(l => l.startsWith('const XH_BASE_N'))}
   ${src.split(/\r?\n/).find(l => l.startsWith('const XH_WB_AS_BASE_FROM'))}
-  ${grabFn('xhWbAsBase')} ${grabFn('xhBaseFill')}
+  ${grabFn('xhWbAsBase')} ${grabFn('xhWbIn')} ${grabFn('xhBaseFill')}
   ${grabFn('normalizeTime')} ${grabFn('spanMinutes')}
   ${grabFn('xhPrices')} ${grabFn('xhCount')} ${grabFn('xhTotalCount')} ${grabFn('calcXhRevenue')}
   ${grabFn('parseXhRow')} ${grabFn('applyXhRow')}
@@ -54,7 +54,7 @@ const api = new Function('PRICES', `
   ${grabFn('getCount')} ${grabFn('specialOthersTotalRev')} ${grabFn('getSpecialOthers')}
   ${grabFn('calcBaseRevenue')}
   return { calcXhRevenue, xhTotalCount, calcBaseRevenue, parseXhRow, applyXhRow, dayDuration,
-           xhBaseFill, xhResolveKey, xhEventTime, xhMetaKey, parseXhEvents, parseXhPaste, xhReadMinutes, xhOnSiteMinutes,
+           xhBaseFill, xhWbIn, xhResolveKey, xhEventTime, xhMetaKey, parseXhEvents, parseXhPaste, xhReadMinutes, xhOnSiteMinutes,
            DAYS, getDay, savedCount: () => saved, touchedList: () => touched };
 `)(PRICES);
 
@@ -370,6 +370,9 @@ console.log('[14] 全身 MRI 1 份抵 5 份基本(2026-12-01 起,只影響打勾
   check('12 月:全身 3 → 不會補成負數', F({ xh: { mriWb: 3 } }, '2026-12-04') === 0);
   check('⭐ 生效日當天 12/01 就折算', F({ xh: { mriWb: 1 } }, '2026-12-01') === 5);
   check('⭐ 11 月不回溯:全身 1 → 打勾仍補 10', F({ xh: { mriWb: 1 } }, '2026-11-30') === 10);
+  check('⭐ 全身 3 = 抵基本 2 + 另計 1', api.xhWbIn({ xh: { mriWb: 3 } }, '2026-12-04') === 2);
+  check('全身 1 → 抵 1', api.xhWbIn({ xh: { mriWb: 1 } }, '2026-12-04') === 1);
+  check('11 月全身不抵', api.xhWbIn({ xh: { mriWb: 3 } }, '2026-11-30') === 0);
   check('⭐ 計價不折算:基本 5 + 全身 1 = $10,000(不會重複算)', R({ mriBase: 5, mriWb: 1 }) === 10000,
         String(R({ mriBase: 5, mriWb: 1 })));
 }
