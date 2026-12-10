@@ -2450,7 +2450,7 @@ function isStaleEcho(path, cloudVal) {
 // ===== Seed data (從現有 sheet 抽出) =====
 const SEED = {
   unitPrices: {
-    ct:    { opd: 350, er_adm_self: 420, ldct_health: 554, ph: 350, cta_coa: 2000, ca: 120 },   // cta_coa 暫定(2026-11-08);ca = CT Ca 院內(2026-11-14)
+    ct:    { opd: 350, er_adm_self: 420, ldct_health: 554, ph: 350, cta_coa: 1800, ca: 120 },   // cta_coa 一般 $1,800(2026-12-10 確認;原暫定 2000);ca = CT Ca 院內(2026-11-14)
     mr:    { opd: 700, er_adm_health: 840, ph: 700 },
     bmd:   120,
     special: {
@@ -2886,11 +2886,11 @@ function runMigrations(data) {
     data.migrations.miniLayoutFull = true;
   }
 
-  // CT 加 CTA coa(2026-11-08,單價暫定 $2,000)。使用者的 unitPrices 存在雲端、
+  // CT 加 CTA coa(2026-11-08;單價原暫定 $2,000,2026-12-10 使用者確認一般是 $1,800)。使用者的 unitPrices 存在雲端、
   // 載入時**不會**跟 SEED 合併(ct.ph 就因此一直是 undefined、到處 `|| 0`)→ 這裡補。
   // 只補「沒有值」的,設定頁改過(含改成 0)就不動。不加 flag:冪等,而且之後若被清掉還會再補。
   if (data.settings?.unitPrices?.ct && data.settings.unitPrices.ct.cta_coa === undefined) {
-    data.settings.unitPrices.ct.cta_coa = 2000;
+    data.settings.unitPrices.ct.cta_coa = 1800;
   }
   // CT Ca(院內,2026-11-14,$120):同上,只補沒有值的
   if (data.settings?.unitPrices?.ct && data.settings.unitPrices.ct.ca === undefined) {
