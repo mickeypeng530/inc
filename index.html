@@ -2450,7 +2450,7 @@ function isStaleEcho(path, cloudVal) {
 // ===== Seed data (從現有 sheet 抽出) =====
 const SEED = {
   unitPrices: {
-    ct:    { opd: 350, er_adm_self: 420, ldct_health: 554, ph: 350, cta_coa: 1800, ca: 120 },   // cta_coa 一般 $1,800(2026-12-10 確認;原暫定 2000);ca = CT Ca 院內(2026-11-14)
+    ct:    { opd: 350, er_adm_self: 420, ldct_health: 554, ph: 350, cta_coa: 1800, ca: 180 },   // cta_coa 一般 $1,800(2026-12-10 確認;原暫定 2000);ca = CT Ca 院內(2026-11-14;2026-12-11 起 $180,原 $120)
     mr:    { opd: 700, er_adm_health: 840, ph: 700 },
     bmd:   120,
     special: {
@@ -2892,9 +2892,9 @@ function runMigrations(data) {
   if (data.settings?.unitPrices?.ct && data.settings.unitPrices.ct.cta_coa === undefined) {
     data.settings.unitPrices.ct.cta_coa = 1800;
   }
-  // CT Ca(院內,2026-11-14,$120):同上,只補沒有值的
+  // CT Ca(院內,2026-11-14;2026-12-11 起 $180,原 $120):同上,只補沒有值的
   if (data.settings?.unitPrices?.ct && data.settings.unitPrices.ct.ca === undefined) {
-    data.settings.unitPrices.ct.ca = 120;
+    data.settings.unitPrices.ct.ca = 180;
   }
   return data;
 }

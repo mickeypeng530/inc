@@ -1,4 +1,4 @@
-// 本院 CT 加「Ca」(ct.ca,2026-11-14,院內 $120)—— 與 CTA coa 同一套做法(見 test_cta.js)
+// 本院 CT 加「Ca」(ct.ca,2026-11-14,院內 $120;2026-12-11 起 $180)—— 與 CTA coa 同一套做法(見 test_cta.js)
 // 重點:使用者雲端的 unitPrices 不會跟 SEED 合併 → 舊設定裡沒有 ca,
 //       ① 收入計算不可因 undefined 變 NaN ② migration 只補缺的、不蓋使用者改過的
 // ⚠ 與中興的 Ca(day.xh.ca,$200)是兩件事:中興帳完全隔離,這裡只動本院
@@ -49,25 +49,25 @@ console.log('\n[2] ⭐ 舊設定(沒有 ca)也不會算出 NaN');
   check('dayReadingByCat 的 CT 也不是 NaN', Number.isFinite(api.dayReadingByCat(day, S.unitPrices).ct));
 }
 
-console.log('\n[3] ⭐ migration:沒有值才補 $120,改過的不動');
+console.log('\n[3] ⭐ migration:沒有值才補 $180,改過的不動');
 {
   const blk = src.slice(src.indexOf('if (data.settings?.unitPrices?.ct && data.settings.unitPrices.ct.ca === undefined)'));
   const body = blk.slice(0, blk.indexOf('\n  }') + 4);
   const mig = new Function('data', body + '\nreturn data;');
   const a = mig({ settings: { unitPrices: userPrices() } });
-  check('⭐ 舊設定補上 ca = 120', a.settings.unitPrices.ct.ca === 120, a.settings.unitPrices.ct);
+  check('⭐ 舊設定補上 ca = 180', a.settings.unitPrices.ct.ca === 180, a.settings.unitPrices.ct);
   check('其他 CT 單價不動(含 CTA coa)', a.settings.unitPrices.ct.opd === 350 && a.settings.unitPrices.ct.cta_coa === 2000);
   const b = mig({ settings: { unitPrices: { ...userPrices(), ct: { opd: 350, ca: 150 } } } });
-  check('使用者改成 150 → 不被蓋回 120', b.settings.unitPrices.ct.ca === 150);
+  check('使用者改成 150 → 不被蓋回 180', b.settings.unitPrices.ct.ca === 150);
   const z = mig({ settings: { unitPrices: { ...userPrices(), ct: { opd: 350, ca: 0 } } } });
-  check('使用者改成 0 → 不被蓋回 120', z.settings.unitPrices.ct.ca === 0);
+  check('使用者改成 0 → 不被蓋回 180', z.settings.unitPrices.ct.ca === 0);
   check('沒有 settings 也不爆', !!mig({}));
 
   const S = a.settings;
   const day = { counts: { ct: { opd: 2, cta_coa: 1, ca: 3 } } };
-  check('⭐ Ca 3 + CTA 1 + OPD 2 → 3×120 + 2000 + 2×350 = 3,060', api.calcBaseRevenue(day, S) === 3060, api.calcBaseRevenue(day, S));
-  check('各類報告收入的 CT 也含 Ca', api.dayReadingByCat(day, S.unitPrices).ct === 3060, api.dayReadingByCat(day, S.unitPrices).ct);
-  check('getUnitPriceForKey 查得到 120', api.getUnitPriceForKey('ct.ca', S) === 120);
+  check('⭐ Ca 3 + CTA 1 + OPD 2 → 3×180 + 2000 + 2×350 = 3,240', api.calcBaseRevenue(day, S) === 3240, api.calcBaseRevenue(day, S));
+  check('各類報告收入的 CT 也含 Ca', api.dayReadingByCat(day, S.unitPrices).ct === 3240, api.dayReadingByCat(day, S.unitPrices).ct);
+  check('getUnitPriceForKey 查得到 180', api.getUnitPriceForKey('ct.ca', S) === 180);
 }
 
 console.log('\n[4] 中興的 Ca 不受影響');
@@ -78,7 +78,7 @@ console.log('\n[4] 中興的 Ca 不受影響');
 }
 
 console.log('\n[5] SEED 與設定頁');
-check('新使用者的預設單價有 ca 120', /ct:\s*\{[^}]*\bca:\s*120/.test(src));
+check('新使用者的預設單價有 ca 180', /ct:\s*\{[^}]*\bca:\s*180/.test(src));
 check('設定頁單價表有「CT Ca(院內)」', src.includes("['CT Ca(院內)', 'ct.ca']"));
 
 console.log(`\n===== ${pass} passed, ${fail} failed =====`);
