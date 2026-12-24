@@ -9764,7 +9764,7 @@ function checkDateRollover() {
 
 // ===== 疼痛業務統計(2026-11-09)=====
 // 三位醫師(Peng = 使用者本人)每月:門診人數 / 打針數 / TAME 數。
-//   門診:**由門診月曆決定**(pain.opd)。預設排班(使用者定):Peng = 當月第 2、4 個星期三(雙週三)、
+//   門診:**由門診月曆決定**(pain.opd)。預設排班(使用者定):Peng = 當月第 2、4 個星期三(雙週三)+ 2027 起第 1、3 個星期四、
 //         Wu = 第 1、3、5 個星期三(單週三)、Yen = 每個星期五。每格的醫師可點名字輪流切換(含「取消」)。
 //         Peng 那幾診的人數**直接讀當天今日 tab 的 OPD 看診數**;Yen / Wu 在月曆格手填。
 //   打針:Peng 自動 = CT NB 系列 + NB arthro 系列 + RF/pRF。**單純 Arthro(presetId 'arthro')= 診斷性,不算**。
@@ -9780,6 +9780,7 @@ const PAIN_ME = 'Peng';
 const PAIN_METRICS = [['opd', '門診'], ['inj', '打針'], ['tame', 'TAME']];
 const PAIN_OPD_RULES = [
   { doc: 'Peng', dow: 3, nth: [2, 4] },        // 雙週三(當月第 2、4 個星期三)
+  { doc: 'Peng', dow: 4, nth: [1, 3], from: '2027-01-01' },   // 2027 起加第 1、3 個星期四(與週三並存);from = 生效日,之前的月曆不變
   { doc: 'Wu',   dow: 3, nth: [1, 3, 5] },     // 單週三
   { doc: 'Yen',  dow: 5, nth: null },          // 每個星期五
 ];
@@ -9797,7 +9798,7 @@ function painMonthDates(month) {
 // 當月第幾個星期 X = ceil(日 / 7)(第 1~7 日是第 1 個,不管月初是星期幾)
 function painDefaultOpdDoc(date) {
   const dt = new Date(date + 'T00:00:00'), dow = dt.getDay(), nth = Math.ceil(dt.getDate() / 7);
-  const r = PAIN_OPD_RULES.find(x => x.dow === dow && (!x.nth || x.nth.includes(nth)));
+  const r = PAIN_OPD_RULES.find(x => x.dow === dow && (!x.nth || x.nth.includes(nth)) && (!x.from || date >= x.from));
   return r ? r.doc : null;
 }
 function painOpdEntry(date) { return (state.data.pain && state.data.pain.opd && state.data.pain.opd[date]) || {}; }
@@ -10285,7 +10286,7 @@ function renderPainInner() {
   }
   root.appendChild(el('div', { class: 'panel' },
     el('div', { class: 'pain-head' }, el('h2', null, `${mNum} 月 · 門診月曆`)),
-    el('div', { class: 'pain-hint' }, `預設:${PAIN_ME} 第 2、4 個星期三 · Wu 第 1、3、5 個星期三 · Yen 每個星期五。點名字可換人或取消(放假)。${PAIN_ME} 的人數自動帶今日 tab 的 OPD 看診數。`),
+    el('div', { class: 'pain-hint' }, `預設:${PAIN_ME} 第 2、4 個星期三(2027 起加第 1、3 個星期四)· Wu 第 1、3、5 個星期三 · Yen 每個星期五。點名字可換人或取消(放假)。${PAIN_ME} 的人數自動帶今日 tab 的 OPD 看診數。`),
     cal,
     el('div', { class: 'pain-doc-sum', id: 'pain-cal-sum', style: 'margin-top:8px' }, ''),
     el('div', { class: 'pain-rec-legend', id: 'pain-rec-sum' }, '')));

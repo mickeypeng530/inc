@@ -56,6 +56,16 @@ console.log('\n[1] ⭐ 門診預設排班:Peng 第 2、4 個星期三 · Wu 第 
   check('第 5 個週三(9/30)→ Wu', a.painDefaultOpdDoc('2026-09-30') === 'Wu');
   const m = a.painOpdMonth('2026-11');
   check('11 月:Peng 2 診、Wu 2 診、Yen 4 診', m.Peng.days === 2 && m.Wu.days === 2 && m.Yen.days === 4, m);
+  // 2027-01 起 Peng 加第 1、3 個星期四。2027-01:星期四 = 7, 14, 21, 28;星期三 = 6, 13, 20, 27
+  check('⭐ 2027/1/7、1/21(第 1、3 個週四)→ Peng', ['07', '21'].every(d => a.painDefaultOpdDoc('2027-01-' + d) === 'Peng'));
+  check('2027/1/14、1/28(第 2、4 個週四)→ 沒門診', ['14', '28'].every(d => a.painDefaultOpdDoc('2027-01-' + d) === null));
+  check('第 5 個週四(2027/4/29)→ 沒門診', a.painDefaultOpdDoc('2027-04-29') === null);
+  check('⭐ 2026 年的週四全部不變(沒門診)', Array.from({ length: 12 }, (_, i) => a.painMonthDates('2026-' + String(i + 1).padStart(2, '0'))).flat()
+    .filter(d => new Date(d + 'T00:00:00').getDay() === 4).every(d => a.painDefaultOpdDoc(d) === null));
+  const j = a.painOpdMonth('2027-01');
+  check('⭐ 2027/1:Peng 4 診(週三 2 + 週四 2)、Wu 2 診、Yen 5 診', j.Peng.days === 4 && j.Wu.days === 2 && j.Yen.days === 5, j);
+  const t = build({ '2027-01-07': { counts: { opd: 9 } } });
+  check('⭐ 週四診的 OPD 人數算進 Peng', t.painOpdMonth('2027-01').Peng.n === 9, t.painOpdMonth('2027-01').Peng);
 }
 
 console.log('\n[2] ⭐ 名字切換(Peng → Yen → Wu → 取消 → Peng)');
