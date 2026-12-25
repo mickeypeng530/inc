@@ -18,6 +18,7 @@ scripts/*
 #   金鑰 / backups / 含病歷號的匯入 JSON 一律排除。
 #   注意:必須寫 scripts/* 而非 scripts/ —— 父目錄被整個排除時,! 例外不會生效。
 CLAUDE.md
+docs/
 DECISION_LOG.md
 SYNC_REVIEW_*.md
 桌寵接入說明.md
