@@ -43,6 +43,7 @@ const code = [
   grabFn('canonJSON'), grabFn('noteSent'), grabFn('isStaleEcho'),
   grabFn('getCount'),
   grabFn('snapshotOf'), grabFn('merge3'), grabFn('applyIncoming'),
+  src.match(/const UNSENT_KEY[\s\S]*?\nconst unsent = \{[\s\S]*?\n\};/)[0],
 ].join('\n');
 
 // --- 環境替身 ---
@@ -52,7 +53,7 @@ const harness = `
   let lastSynced = null;
   const state = { data: null };
   const STORAGE_KEY = 'k';
-  const localStorage = { setItem(){}, getItem(){ return null; } };
+  const localStorage = { store: {}, setItem(k, v){ if (k !== STORAGE_KEY) this.store[k] = v; }, getItem(k){ return this.store[k] ?? null; }, removeItem(k){ delete this.store[k]; } };
   const flushPendingSaves = () => {};
   // 逼真的 normalize:補回 procedures/meetings/addons 空陣列,但**不補 counts/schedule**
   // —— 與 index.html 的 _normalizeData 同構,才抓得到「送出 payload vs 回音」的序列化不對稱。
@@ -74,7 +75,8 @@ const harness = `
   return {
     applyIncoming, noteSent, isStaleEcho, snapshotOf,
     setBase: (s) => { lastSynced = s; },
-    getBase: () => lastSynced,
+    getBase: () => lastSynced, unsent,
+    setBoot: (d) => { unsent.bootSnap = d && snapshotOf(d); },
     setData: (d) => { state.data = d; },
     getData: () => state.data,
   };
@@ -397,6 +399,37 @@ console.log('\n[15] 基準是 null 時 applyIncoming 會讓過期本機快取全
         api.getData().days[D].counts.ct.opd === 2, '實際 = ' + api.getData().days[D].counts.ct.opd);
   check('top-level 也一樣(pending 留在本機的 5)',
         api.getData().pending.ct_opd === 5, '實際 = ' + api.getData().pending.ct_opd);
+
+  // 2026-12-26:有開機快照可當基準 → 沒動過的跟雲端,動過的留本機
+  api.setBoot(stale); api.setBase(null);
+  const edited = clone(stale); edited.pending.ct_opd = 4;
+  api.setData(edited);
+  api.applyIncoming({
+    days: { [D]: { counts: { ct: { opd: 9 } }, procedures: [], meetings: [], updatedAt: 'new' } },
+    pending: { ct_opd: 5 }, settings: { theme: 'light' },
+  });
+  check('有開機快照 → 沒動過的那天採用雲端 9', api.getData().days[D].counts.ct.opd === 9);
+  check('有開機快照 → 本機改過的待打 4 保住', api.getData().pending.ct_opd === 4);
+  api.setBoot(null);
+}
+
+// ============================================================
+console.log('\n[17] 別的視窗還沒送出的值,不可以被晚到的雲端舊值蓋掉(2026-12-26)');
+// ------------------------------------------------------------
+// 迷你視窗從本機快取收到主視窗的 12 → lastSynced 也變 12 → 之後雲端送來「還沒有 12」的舊資料,
+// 髒判定以為本機沒動過就採用 → 兩個視窗都變回 0。
+{
+  const D = '2026-06-15', mk = (n) => ({ counts: { ct: { opd: n } }, procedures: [], meetings: [] });
+  const withDay = { days: { [D]: mk(12) }, pending: { ct_opd: 8 }, settings: {} };
+  api.unsent.write({ ['days/' + D]: { b: null, v: mk(12), t: 't', s: [], w: 'other' }, pending: { b: { ct_opd: 20 }, v: { ct_opd: 8 }, t: 't', s: [], w: 'other' } });
+  api.setData(clone(withDay)); api.setBase(api.snapshotOf(withDay));
+  api.applyIncoming({ days: {}, pending: { ct_opd: 20 }, settings: {} });
+  check('那天保住 12', api.getData().days[D]?.counts.ct.opd === 12);
+  check('待打保住 8', api.getData().pending.ct_opd === 8);
+  api.unsent.write({});                                        // 雲端確認收到之後
+  api.setBase(api.snapshotOf(api.getData()));
+  api.applyIncoming({ days: { [D]: mk(3) }, pending: { ct_opd: 17 }, settings: {} });
+  check('送達後別台再改 → 照常採用', api.getData().days[D].counts.ct.opd === 3 && api.getData().pending.ct_opd === 17);
 }
 
 // ============================================================

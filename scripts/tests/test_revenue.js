@@ -150,7 +150,7 @@ console.log('--- 原始碼:覆蓋路徑都有蓋 revenue ---');
   chk('applyIncoming 有 stampRevenue', /if \(next\.days\[d\]\) stampRevenue\(next\.days\[d\]\)/.test(src));
   chk('touchDay 內有 stampRevenue', /function touchDay[\s\S]{0,200}stampRevenue\(d\)/.test(src));
   const direct = (src.match(/\.updatedAt = new Date\(\)\.toISOString\(\)/g) || []).length;
-  chk('直接改 updatedAt 只剩 2 處(guardDayUpdates/touchDay)', direct === 2, direct);
+  chk('直接改 updatedAt 只剩 3 處(guardDayUpdates/touchDay/unsent.mergeInto)', direct === 3, direct);
 }
 
 console.log(`\n${fail === 0 ? '✓ PASS' : '✗ FAIL'}  ${pass} passed, ${fail} failed`);

@@ -11,6 +11,7 @@ function grab(name, kw) {
 const F = (n) => grab(n, 'function ');
 const A = (n) => grab(n, 'async function ');
 const storageSrc = src.match(/const storage = \{[\s\S]*?\n\};/)[0];
+const unsentSrc = src.match(/const UNSENT_KEY[\s\S]*?\nconst unsent = \{[\s\S]*?\n\};/)[0];
 
 let pass = 0, fail = 0;
 const chk = (n, c, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e) : '')); } };
@@ -45,6 +46,7 @@ ${A('guardDayUpdates')}
 ${A('guardTopUpdates')}
 ${A('_writeDirty')}
 ${F('_writeFull')}
+${unsentSrc}
 ${storageSrc}
 return { storage, peek:()=>({cloudReady,offlineEdits,lastSynced}), ls:localStorage, setState:(d)=>{state.data=d;} };
 `.replace('__CR__', cloudReady).replace('__BD__', bootDone).replace('__LS__', lastSynced ? JSON.stringify(lastSynced) : 'null');
@@ -64,7 +66,18 @@ console.log('--- 離線（cloudReady=false）→ 一律不寫雲端 ---');
   chk('不呼叫 set', h.calls.set.length === 0);
   chk('不呼叫 update', h.calls.update.length === 0);
   chk('仍寫 localStorage', !!h.ls.store['k']);
-  chk('標記 offlineEdits', h.peek().offlineEdits === true);
+  chk('連基準都沒有 → 記不了,標記 offlineEdits 請使用者處理', h.peek().offlineEdits === true);
+}
+
+console.log('--- 離線但有基準 → 登記到 unsent,不標 offlineEdits ---');
+{
+  const h = build({ cloudReady: false, bootDone: true, lastSynced: snapOf(data) });
+  const next = JSON.parse(JSON.stringify(data)); next.days['2026-07-08'].counts.ct.opd = 7;
+  h.storage.save(next); await wait();
+  const u = JSON.parse(h.ls.store['worknum_unsent'] || '{}');
+  chk('不寫雲端', h.calls.set.length === 0 && h.calls.update.length === 0);
+  chk('只登記改過的那天', Object.keys(u).join() === 'days/2026-07-08', Object.keys(u));
+  chk('offlineEdits 維持 false', h.peek().offlineEdits === false);
 }
 
 console.log('--- boot 期間離線 → 不誤標 offlineEdits ---');

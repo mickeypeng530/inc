@@ -55,6 +55,7 @@ ${fn('merge3')}
 ${fn('scheduleSave')}
 ${fn('flushPendingSaves')}
 ${fn('applyIncoming')}
+${src.match(/const UNSENT_KEY[\s\S]*?\nconst unsent = \{[\s\S]*?\n\};/)[0]}
 lastSynced = snapshotOf(__base);
 return { state, applyIncoming, scheduleSave, flushPendingSaves, getPending: () => _pendingFlush.size, getLastSynced: () => lastSynced, localStorage };
 `.replace('__init', JSON.stringify(initialData)).replace('__base', JSON.stringify(baselineData));

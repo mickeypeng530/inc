@@ -2339,7 +2339,7 @@ body:not(.mini-mode) #view-mini { display: none; }
 // ===== 版號 =====
 // 無 build step → 手動維護。每次要 push 上線前 +1(同日多次部署就往後加字母)。
 // 用途:Ctrl+F5 後看 header 版號有沒有變,確認瀏覽器真的拿到新版而不是吃快取。
-const APP_VERSION = '2026.12.24';
+const APP_VERSION = '2026.12.26';
 // 立刻寫入(不等 enterApp)—— 登入前/登入失敗時也看得到版號,方便排查快取問題
 document.getElementById('app-version').textContent = 'v' + APP_VERSION;
 
@@ -3067,7 +3067,9 @@ async function _writeDirty(updates, nextSnap) {
     // 送出前登記:回音回來時才分得出「這是我剛寫的舊值」還是「別人寫的新值」。
     // 在 guardDayUpdates 之後才記 —— 守門可能已把 payload 換成合併結果,要記真正送出去的。
     for (const [p, v] of Object.entries(updates)) noteSent(p, v);
+    unsent.sent(updates);
     await update(userDataRef, updates);
+    unsent.ack(sentLocal, updates);   // 必須在下面的 syncSeq 判斷之前:被後來的存檔接手,這筆也已經送到了
     if (mySeq !== syncSeq) return;
     // 合併結果回寫本地 + 基準,讓本機/雲端收斂(否則下次 diff 會再把舊值推上去)
     if (merged.size || mergedTop) {
@@ -3110,6 +3112,7 @@ async function _writeDirty(updates, nextSnap) {
 // 全樹覆寫(僅限:匯入 JSON 整包覆蓋 / reset)
 function _writeFull(clean, nextSnap) {
   const mySeq = ++syncSeq;
+  unsent.write({});
   sentValues.clear();   // 整棵樹被取代 → 之前登記的路徑值全部失效
   try {
     set(userDataRef, clean)
@@ -3119,6 +3122,123 @@ function _writeFull(clean, nextSnap) {
     console.error('Firebase save threw (sync)', e);
   }
 }
+
+// ===== 還沒送到雲端的修改(2026-12-26)=====
+// 病根:重開時雲端一到就取代本機快取 → 斷線時或剛打完就關頁面,最後那筆會被雲端舊值蓋掉。
+// 對策:存檔時另記一份「哪條路徑、改之前(b)、改之後(v)、時間(t)」,雲端確認收到才刪;
+// 重開讀到雲端時拿 b / v / 雲端三方合併,只補「本機真的改過」的欄位。
+// ⚠ 不可以改成「重開時直接推本機快取」:快取可能是好幾天前的,會蓋掉別台裝置的新資料。
+// s = 我們自己寫過的值。雲端(或基準)若等於其中之一,代表那是自己較早的一筆,不是別人改的。
+const UNSENT_KEY = 'worknum_unsent';
+const unsent = {
+  bootSnap: null,   // 開機當下的本機快取:還沒拿到雲端基準時,用它判斷使用者改了什麼
+  read() { try { return JSON.parse(localStorage.getItem(UNSENT_KEY)) || {}; } catch (e) { return {}; } },
+  write(all) {
+    try {
+      if (Object.keys(all).length) localStorage.setItem(UNSENT_KEY, JSON.stringify(all));
+      else localStorage.removeItem(UNSENT_KEY);
+      return true;
+    } catch (e) { console.error('unsent:寫不進 localStorage', e); return false; }
+  },
+  own(e, v) { const c = canonJSON(v ?? null); if (!e.s.includes(c)) e.s = [...e.s, c].slice(-SENT_CAP); },
+  win: Math.random().toString(36).slice(2),   // 主視窗和迷你視窗共用同一份紀錄,要分得出是誰記的
+  // 存檔時登記。prev / next = 算出 updates 所用的兩份快照。回傳 false = 沒記成功
+  note(prev, next, updates) {
+    const all = this.read(), t = new Date().toISOString();
+    const at = (snap, p) => JSON.parse((p.startsWith('days/') ? snap?.days[p.slice(5)] : snap?.top[p]) ?? 'null');
+    if (!Object.keys(updates).length && !Object.keys(all).length) return true;
+    // 改了又改回原值 → 不在 updates 裡,但紀錄還停在中間值,重開會把中間值補回來。
+    // 只跟自己視窗記的:別的視窗剛改的值,這裡可能還沒同步到
+    for (const [p, e] of Object.entries(all)) {
+      if (p in updates || e.w !== this.win) continue;
+      const cur = at(next, p);
+      if (canonJSON(cur) !== canonJSON(e.v)) { e.v = cur; e.t = t; this.own(e, cur); }
+    }
+    for (const [p, v] of Object.entries(updates)) {
+      const base = at(prev, p);
+      const cb = canonJSON(base);
+      let e = all[p];
+      if (cb === canonJSON(v) && e?.w !== this.win) continue;   // 只差 key 序 / 空容器,不是使用者改的(別蓋掉別的視窗記的)
+      if (!e) e = all[p] = { b: base, s: [] };
+      else if (!e.s.includes(cb)) e.b = base;             // 基準是別人的新值 → 跟上;是自己送的 → 保留原本的 b
+      e.v = v; e.t = t; e.w = this.win;
+      this.own(e, v);
+    }
+    return this.write(all);
+  },
+  // 實際送出的內容(守門可能合併過,和 v 不同)
+  sent(updates) {
+    const all = this.read();
+    for (const [p, v] of Object.entries(updates)) if (all[p]) this.own(all[p], v);
+    this.write(all);
+  },
+  // 雲端確認收到。local = 送出那一刻的本機內容;之後又改過的要留著,只把基準往前推
+  ack(local, updates) {
+    const all = this.read();
+    for (const [p, v] of Object.entries(updates)) {
+      if (!all[p]) continue;
+      if (canonJSON(all[p].v) === canonJSON(local[p])) delete all[p];
+      else all[p].b = v;
+    }
+    this.write(all);
+  },
+  // 外來資料停在「修改前」的值 → 它還沒包含我們沒送到的那筆,不能採用。
+  // 只看 lastSynced 判斷不出來:兩個視窗經本機快取同步時,會把對方還沒送出的值當成雲端已有
+  isBefore(all, p, incoming) {
+    return !!all[p] && canonJSON(incoming ?? null) === canonJSON(all[p].b ?? null);
+  },
+  // 逐欄三方合併,遞迴到最內層(merge3 只比第一層,會把 counts 當成一整塊);陣列視為不可分割
+  merge(b, l, c) {
+    const obj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+    if (canonJSON(l) === canonJSON(b)) return c;
+    if (canonJSON(c) === canonJSON(b) || !obj(l) || !obj(c)) return l;
+    const out = {};
+    for (const k of new Set([...Object.keys(l), ...Object.keys(c)])) {
+      const r = this.merge(obj(b) ? b[k] : undefined, l[k], c[k]);
+      if (r !== undefined && r !== null) out[k] = r;
+    }
+    return out;
+  },
+  // 把沒送到的修改補進剛讀到的雲端資料(就地改 raw)。clash = 同一格兩邊都改過
+  mergeInto(raw) {
+    const found = [], clash = [];
+    for (const [p, e] of Object.entries(this.read())) {
+      const day = p.startsWith('days/') ? p.slice(5) : null;
+      const box = day ? (raw.days = raw.days || {}) : raw, k = day || p;
+      const c = box[k], cc = canonJSON(c);
+      if (cc === canonJSON(e.v)) continue;                // 其實有送到,只是沒等到確認
+      const b = e.s.includes(cc) ? c : e.b;               // 雲端停在自己較早的一筆 → 以它為基準
+      const mine = this.merge(b, e.v, c), theirs = this.merge(b, c, e.v);
+      const bare = (x) => canonJSON(day && x ? { ...x, updatedAt: null, revenue: null } : x);
+      let out = mine;
+      if (bare(mine) !== bare(theirs)) {                  // 同一格都改過 → 新的贏;沒有時間可比的聽雲端
+        clash.push(k);
+        if (!day || (c?.updatedAt || '') > e.t) out = theirs;
+      }
+      if (bare(out) === bare(c)) continue;
+      if (out === null || out === undefined) delete box[k];
+      else {
+        if (day) { out.updatedAt = new Date().toISOString(); stampRevenue(out); }
+        box[k] = out;
+      }
+      found.push(k);
+    }
+    return { found, clash };
+  },
+  // 已採用合併後的資料 → 清掉舊紀錄並重新送出(storage.save 會把還沒送到的再登記一次)
+  settle(res) {
+    this.write({});
+    if (!res.unsent) return;
+    const { found, clash } = res.unsent;
+    const NAMES = { pending: '待打', settings: '設定', scheduleEvents: '行程', monthlyMeta: '月資料', migrations: '設定' };
+    const label = (ks) => [...new Set(ks.map(k => NAMES[k] || k))].join('、');
+    if (found.length) {
+      storage.save(state.data);
+      toast('↻ 補回上次沒送到雲端的修改:' + label(found));
+    }
+    if (clash.length) showCloudWarning(`⚠️ ${label(clash)}:上次沒送到雲端的修改,和其他裝置改到同一格,已採用較新的,請核對`);
+  },
+};
 
 const storage = {
   // 同步 load:從 localStorage cache(boot 時 Firebase fetch 完已寫入)
@@ -3145,7 +3265,9 @@ const storage = {
       // 先對「雲端原始形態」照相,再 normalize —— _normalizeData 會就地改物件,
       // 之後 diff 才能把 normalize/migration 的變動當成髒路徑推上去(Tier 1)
       const rawSnap = snapshotOf(raw);
-      return { status: 'ok', data: _normalizeData(raw), rawSnap };
+      flushPendingSaves();                         // 等雲端這段時間打的字還在 debounce → 先登記進 unsent
+      const found = unsent.mergeInto(raw);
+      return { status: 'ok', data: _normalizeData(raw), rawSnap, unsent: found };
     } catch (e) {
       console.error('Firebase load failed', e);
       return { status: 'error', data: null, rawSnap: null };
@@ -3165,15 +3287,20 @@ const storage = {
     // SYNC_REVIEW #2:還沒成功讀到雲端 → 只存本機,絕不整包上推(離線寫入會被 SDK
     // 排隊,連線恢復後 flush 就會用空白/過期資料蓋掉雲端)
     if (!userDataRef) return;
+    const clean = JSON.parse(json);
+    const next = snapshotOf(clean);
     if (!cloudReady) {
-      if (bootDone) offlineEdits = true;
+      // 登記下來,連上雲端時由 unsent 合併補送;登記失敗才退回「請使用者自己處理」
+      if (bootDone) {
+        const prev = lastSynced || unsent.bootSnap;
+        if (!prev || !unsent.note(prev, next, diffUpdates(prev, next))) offlineEdits = true;
+      }
       return;
     }
     // Tier 1:只寫「跟雲端現況不同」的路徑,不再整棵樹覆蓋
-    const clean = JSON.parse(json);
-    const next = snapshotOf(clean);
     if (!lastSynced) { _writeFull(clean, next); return; }   // 沒有基準 → 保守走全樹
     const updates = diffUpdates(lastSynced, next);
+    unsent.note(lastSynced, next, updates);                 // 雲端確認收到前先記著,關掉頁面也找得回來
     if (!Object.keys(updates).length) return;               // 真的沒變 → 不寫
     _writeDirty(updates, next);                             // Tier 2 守門後才寫
   },
@@ -3226,14 +3353,16 @@ function applyIncoming(raw) {
   flushPendingSaves();
   const incomingSnap = snapshotOf(raw);
   const cloud = _normalizeData(raw);
-  const base = lastSynced;
+  const base = lastSynced || unsent.bootSnap;   // 開機時離線、監聽比重試先到:沒有基準會把整份舊快取當成「本機改過」
   const next = { ...cloud };
+  const waiting = unsent.read();
+  const before = (p, str) => unsent.isBefore(waiting, p, JSON.parse(str ?? 'null'));
   // top-level(settings/pending/monthlyMeta…):本機動過的保留,否則跟隨對方
   for (const k of Object.keys(state.data)) {
     if (k === 'days') continue;
     // 過期回音(我們自己寫過的舊值)→ 一律保留本機,不能讓它把正在輸入的值蓋回去。
     // 必須擺在髒判定之前:這條 race 的特徵就是「本機 == 基準」而騙過髒判定。
-    if (isStaleEcho(k, cloud[k])) { next[k] = state.data[k]; continue; }
+    if (isStaleEcho(k, cloud[k]) || before(k, incomingSnap.top[k])) { next[k] = state.data[k]; continue; }
     const bStr = (base && base.top[k]) ?? 'null';
     if (JSON.stringify(state.data[k] ?? null) !== bStr) next[k] = state.data[k];
   }
@@ -3244,7 +3373,7 @@ function applyIncoming(raw) {
     const bStr = (base && base.days[d]) ?? 'null';
     const l = state.data.days?.[d];
     const c = cloud.days?.[d];
-    if (isStaleEcho('days/' + d, c)) {                  // 過期回音 → 保留本機(病歷號/計數打字中)
+    if (isStaleEcho('days/' + d, c) || before('days/' + d, incomingSnap.days[d])) {                  // 過期回音 → 保留本機(病歷號/計數打字中)
       if (l !== undefined) next.days[d] = l;
     } else if (JSON.stringify(l ?? null) === bStr) {   // 本機沒動過 → 採用對方
       if (c !== undefined) next.days[d] = c;
@@ -3258,12 +3387,13 @@ function applyIncoming(raw) {
     if (next.days[d]) stampRevenue(next.days[d]);
   }
   // 桌寵只寫 counts/revenue/updatedAt(接入契約),不碰 pending → 它打完報告待打不會自己減。
-  // 在這裡依「今天 counts 的增量」補扣。兩道防重複扣:
+  // 在這裡依「今天 counts 的增量」補扣。三道防重複扣:
   //   ① 這次 incoming 有動到 pending → 代表寫入端(web 自己的 ±1)已經扣過 → 跳過。
   //      桌寵永遠不寫 pending,web 的 ±1 一定連 pending 一起寫,剛好可以區分。
   //   ② 一律看「合併後 vs 本機現況」的實際增量 → 自己的回音增量為 0,不會重扣。
   const _today = todayISO();
-  if (canonJSON(next.pending ?? null) === canonJSON(state.data.pending ?? null)) {
+  //   ③ 還沒有雲端基準(開機時離線)→ 增量是跟舊快取比出來的,可能是好幾天前的 → 不扣。
+  if (lastSynced && canonJSON(next.pending ?? null) === canonJSON(state.data.pending ?? null)) {
     const dayAfter = next.days?.[_today];
     if (dayAfter) {
       const dayBefore = state.data.days?.[_today];
@@ -10553,6 +10683,7 @@ async function retryCloudLoad(attempt = 1) {
     hideCloudWarning();
     attachRemoteListener();     // 監聽若是被取消才走到這裡 → 重掛(listening 旗標防重複掛)
     toast('✓ 已連上雲端,恢復同步', 'success');
+    if (res.status === 'ok') unsent.settle(res);
   }, delay);
 }
 
@@ -10582,6 +10713,7 @@ async function loadCloudAndReconcile() {
       lastSynced = res.rawSnap;   // 基準=雲端原始形態;normalize/migration 的改動之後會被 diff 推上去
       cloudReady = true;
       renderAll();                // 快取與雲端不同時才看得出變化
+      unsent.settle(res);
     }
   } else if (res.status === 'empty') {
     // 雲端確定是空的 → 可以安全建立初始節點(不可能蓋到別人的資料)
@@ -10591,7 +10723,7 @@ async function loadCloudAndReconcile() {
   } else {
     // 讀取失敗(離線/權限/逾時)→ 不知道雲端長怎樣,一律唯讀本機 + 背景重試
     cloudReady = false;
-    showCloudWarning('⚠️ 讀不到雲端資料:目前僅存本機、不會上傳,正在重試…');
+    showCloudWarning('⚠️ 讀不到雲端資料:修改先留在本機,連上後會自動補送。正在重試…');
     retryCloudLoad();
   }
   attachRemoteListener();
@@ -10616,7 +10748,7 @@ function attachRemoteListener() {
     listening = false;
     console.error('遠端監聽中斷', err);
     cloudReady = false;   // 立刻封鎖寫入 —— 基準已經不可信,再寫就是盲蓋
-    showCloudWarning('⚠️ 與雲端的即時連線中斷:目前的修改不會上傳,正在重連…');
+    showCloudWarning('⚠️ 與雲端的即時連線中斷:修改先留在本機,連上後會自動補送。正在重連…');
     retryCloudLoad();     // 重讀 → 重新取得基準 → 解除封鎖 → 重掛監聽
   });
 }
@@ -10635,6 +10767,7 @@ async function enterApp(user) {
   // localStorage 就是上次同步的完整副本,先拿來用;雲端資料稍後由
   // loadCloudAndReconcile() 補上(在本函式最後才啟動,不擋開機與事件綁定)。
   state.data = storage.load();
+  unsent.bootSnap = snapshotOf(state.data);
 
   state.currentDate = todayISO();
   state.currentMonth = isoToMonth(state.currentDate);
@@ -10651,7 +10784,7 @@ async function enterApp(user) {
   });
   window.addEventListener('focus', checkDateRollover);
   // 關視窗/切走時把還在 debounce 排隊的存檔沖掉 —— 否則打完字 400ms 內關掉迷你視窗
-  // 那筆就沒了(localStorage 是同步寫入,趕得及;雲端來不及也沒關係,下次開機會 diff 上去)。
+  // 那筆就沒了(localStorage 是同步寫入,趕得及;雲端來不及也沒關係,下次開機由 unsent 補上去)。
   window.addEventListener('pagehide', flushPendingSaves);
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushPendingSaves(); });
   applyTheme(state.data.settings.theme || 'dark', false);   // #5:boot 不存檔

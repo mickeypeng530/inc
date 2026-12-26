@@ -15,6 +15,7 @@ function afn(name) {   // async function
   for (; i < src.length; i++) { if (src[i] === '{') d++; else if (src[i] === '}') { d--; if (!d) return src.slice(s, i + 1); } }
 }
 const storageSrc = src.match(/const storage = \{[\s\S]*?\n\};/)[0];
+const unsentSrc = src.match(/const UNSENT_KEY[\s\S]*?\nconst unsent = \{[\s\S]*?\n\};/)[0];
 
 let pass = 0, fail = 0;
 const chk = (n, c, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e) : '')); } };
@@ -68,6 +69,7 @@ ${afn('guardDayUpdates')}
 ${afn('guardTopUpdates')}
 ${afn('_writeDirty')}
 ${fn('_writeFull')}
+${unsentSrc}
 ${storageSrc}
 return {
   storage,
