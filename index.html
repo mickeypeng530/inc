@@ -2339,7 +2339,7 @@ body:not(.mini-mode) #view-mini { display: none; }
 // ===== 版號 =====
 // 無 build step → 手動維護。每次要 push 上線前 +1(同日多次部署就往後加字母)。
 // 用途:Ctrl+F5 後看 header 版號有沒有變,確認瀏覽器真的拿到新版而不是吃快取。
-const APP_VERSION = '2026.12.26';
+const APP_VERSION = '2026.12.28';
 // 立刻寫入(不等 enterApp)—— 登入前/登入失敗時也看得到版號,方便排查快取問題
 document.getElementById('app-version').textContent = 'v' + APP_VERSION;
 
@@ -3710,7 +3710,7 @@ function xhWbAsBase(date) { return date >= XH_WB_AS_BASE_FROM ? 5 : 0; }
 function xhWbIn(day, date) { const per = xhWbAsBase(date); return per ? Math.min(xhCount(day, 'mriWb'), Math.floor(XH_BASE_N / per)) : 0; }
 // 打勾時基本要補到幾份 = 基本上限:10 − 抵進去的全身×5
 function xhBaseFill(day, date) { return XH_BASE_N - xhWbAsBase(date) * xhWbIn(day, date); }
-const XH_PRICE_DEFAULT = { mriBase: 1000, mriC: 1000, mriNc: 800, ca: 200, ctC: 700, ctNc: 450, mriWb: 5000 };
+const XH_PRICE_DEFAULT = { mriBase: 1000, mriC: 1000, mriNc: 800, ca: 200, ctC: 750, ctNc: 450, mriWb: 5000 };
 function xhPrices(settings) { return { ...XH_PRICE_DEFAULT, ...((settings && settings.xhPrices) || {}) }; }
 function xhCount(day, key) { return Number(day && day.xh && day.xh[key]) || 0; }
 function xhTotalCount(day) { return XH_SCHEMA.reduce((s, it) => s + xhCount(day, it.key), 0); }

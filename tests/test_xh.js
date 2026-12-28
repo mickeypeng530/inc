@@ -75,11 +75,11 @@ check('基本份數可改(某天只有 8 份)→ $8,000', R({ mriBase: 8 }) === 
 console.log('');
 console.log('[2] Ca / CT 各自獨立計價');
 check('Ca 3 份 → $600', R({ ca: 3 }) === 600, String(R({ ca: 3 })));
-check('CT 打藥 2 → $1,400', R({ ctC: 2 }) === 1400, String(R({ ctC: 2 })));
+check('CT 打藥 2 → $1,500', R({ ctC: 2 }) === 1500, String(R({ ctC: 2 })));
 check('CT 不打藥 4 → $1,800', R({ ctNc: 4 }) === 1800, String(R({ ctNc: 4 })));
 check('綜合:基本10 + 額外打藥3 + 不打藥2 + Ca1 + CT打1 + CT不打2',
       R({ mriBase: 10, mriC: 3, mriNc: 2, ca: 1, ctC: 1, ctNc: 2 })
-      === 10000 + 3000 + 1600 + 200 + 700 + 900,
+      === 10000 + 3000 + 1600 + 200 + 750 + 900,
       String(R({ mriBase: 10, mriC: 3, mriNc: 2, ca: 1, ctC: 1, ctNc: 2 })));
 
 console.log('');
@@ -199,8 +199,8 @@ console.log('[7] ⭐ 匯入也不碰主帳(隔離不是靠記得,是那條路徑
   check('counts / procedures / 加班 一個位元都沒變',
         JSON.stringify({ c: day.counts, p: day.procedures, ot: day.overtimeHours }) === snapBefore);
   check('但中興確實寫進去了', api.xhTotalCount(day) === 22, String(api.xhTotalCount(day)));
-  check('中興金額 = 10000+2000+2400+800+700+900 = $16,800',
-        api.calcXhRevenue(day, S) === 16800, String(api.calcXhRevenue(day, S)));
+  check('中興金額 = 10000+2000+2400+800+750+900 = $16,850',
+        api.calcXhRevenue(day, S) === 16850, String(api.calcXhRevenue(day, S)));
 }
 
 console.log('');
